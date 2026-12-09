@@ -114,6 +114,45 @@ export const FEATURE_GROUPS = Object.freeze({
       'daemon/prompt-suggest.mjs'
     ],
     aliases: ['suggest', 'suggestions', 'promptsuggestions', 'prompt-suggestions', 'ghost', 'ghosttext']
+  },
+  activity: {
+    id: 'activity',
+    label: '侧栏活动视图（Activity View，⌥⌘U / Ctrl+Alt+U，默认关闭）',
+    defaultEnabled: false,
+    configKeys: ['activityView'],
+    sparsePaths: [
+      '/core/styles/38-activity-view.css',
+      '/core/runtime/65-activity-view.js',
+      '/core/daemon/activity-previews.mjs'
+    ],
+    coreRelPaths: [
+      'styles/38-activity-view.css',
+      'runtime/65-activity-view.js',
+      'daemon/activity-previews.mjs'
+    ],
+    aliases: ['activity', 'activityview', 'activity-view', 'priority']
+  },
+  analytics: {
+    id: 'analytics',
+    label: '用量与分析（本机和 SSH 主机的用量历史）',
+    configKeys: ['usageAnalytics'],
+    sparsePaths: [
+      '/core/styles/35-quota.css',
+      '/core/styles/42-usage-analytics.css',
+      '/core/runtime/55-quota-ui.js',
+      '/core/runtime/68-usage-analytics.js',
+      '/core/daemon/protobuf.mjs',
+      '/core/daemon/usage-analytics.mjs'
+    ],
+    coreRelPaths: [
+      'styles/35-quota.css',
+      'styles/42-usage-analytics.css',
+      'runtime/55-quota-ui.js',
+      'runtime/68-usage-analytics.js',
+      'daemon/protobuf.mjs',
+      'daemon/usage-analytics.mjs'
+    ],
+    aliases: ['analytics', 'usageanalytics', 'usage-analytics']
   }
 });
 
@@ -134,7 +173,7 @@ function parseFeatureTokenList(raw) {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   if (tokens.length === 0) {
-    throw new Error('Empty feature list. Expected one or more of: theme, i18n, metrics, fixes, suggest, all');
+    throw new Error('Empty feature list. Expected one or more of: theme, i18n, metrics, fixes, suggest, activity, analytics, all');
   }
   const ids = [];
   for (const tok of tokens) {
@@ -143,7 +182,7 @@ function parseFeatureTokenList(raw) {
     }
     const resolved = ALIAS_TO_FEATURE.get(tok);
     if (!resolved) {
-      throw new Error(`Unknown feature "${tok}". Valid options: theme, i18n, metrics, fixes, suggest, all`);
+      throw new Error(`Unknown feature "${tok}". Valid options: theme, i18n, metrics, fixes, suggest, activity, analytics, all`);
     }
     if (!ids.includes(resolved)) ids.push(resolved);
   }
@@ -186,7 +225,7 @@ export function parseFeatureSelection({ onlyArg = null, withoutArg = null } = {}
 }
 
 export function getSparseCheckoutPaths(
-  selected = { theme: true, i18n: true, metrics: true, fixes: true, suggest: false }
+  selected = { theme: true, i18n: true, metrics: true, fixes: true, suggest: false, activity: false, analytics: true }
 ) {
   const out = [...BASE_SPARSE_PATHS];
   for (const [id, meta] of Object.entries(FEATURE_GROUPS)) {
@@ -200,11 +239,12 @@ export function getSparseCheckoutPaths(
 }
 
 export function getExcludedCoreRelPaths(selected) {
-  const excluded = [];
+  const included = new Set();
+  const excluded = new Set();
   for (const [id, meta] of Object.entries(FEATURE_GROUPS)) {
-    if (!selected[id]) {
-      excluded.push(...meta.coreRelPaths);
-    }
+    const paths = selected[id] ? included : excluded;
+    for (const rel of meta.coreRelPaths) paths.add(rel);
   }
-  return excluded;
+  // A dependency shared by multiple features stays installed while any owner is enabled.
+  return [...excluded].filter((rel) => !included.has(rel));
 }
