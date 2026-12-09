@@ -10,3 +10,26 @@
  *   #ag-live-metrics-pill                     (Centered status & telemetry bar)
  *   #ag-live-metrics-tooltip                  (Bento detail card)
  */
+
+/* Black and white surfaces for the Antigravity workbench. */
+html:has(> body.theme-standalone) { --day-night-surface: #fff; }
+html:has(> body.theme-standalone.dark) { --day-night-surface: #000; }
+
+html:has(> body.theme-standalone),
+html:root body.theme-standalone[data-agy-theme],
+html:root body.theme-standalone {
+  --body-background: var(--day-night-surface) !important;
+  --background: var(--day-night-surface) !important;
+  --content: var(--day-night-surface) !important;
+  --shell: var(--day-night-surface) !important;
+  --sidebar: var(--day-night-surface) !important;
+  --vscode-sideBar-background: var(--day-night-surface) !important;
+  --card: var(--day-night-surface) !important;
+  --glass: var(--day-night-surface) !important;
+  --onyx-frame: var(--day-night-surface) !important;
+  --onyx-well: var(--day-night-surface) !important;
+  --onyx-raised: var(--day-night-surface) !important;
+  --ag-composer-card-bg: var(--day-night-surface) !important;
+  --ag-composer-tray-bg: var(--day-night-surface) !important;
+  --home-glow: transparent !important;
+}

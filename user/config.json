@@ -15,18 +15,21 @@
   },
   "contextLimit": "auto",
   "modules": {
-    "theme": true,
+    "theme": false,
     "i18n": true,
     "metrics": true,
     "quota": true,
     "quotaSidebar": true,
+    "activityView": true,
+    "usageAnalytics": true,
     "sshRemote": false,
     "promptSuggestions": false,
-    "deadlockHealer": true,
-    "zoomShortcuts": true,
+    "deadlockHealer": false,
+    "zoomShortcuts": false,
     "cdpAutoRelaunch": true,
     "customCss": true,
-    "customJs": true
+    "customJs": true,
+    "autoInstallUpdates": false
   },
   "sshHosts": [],
   "themeVars": {}
