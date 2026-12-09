@@ -271,11 +271,14 @@ async function runInstall() {
     'metrics',
     'quota',
     'quotaSidebar',
+    'activityView',
+    'usageAnalytics',
     'sshRemote',
     'promptSuggestions',
     'deadlockHealer',
     'zoomShortcuts',
     'cdpAutoRelaunch',
+    'autoInstallUpdates',
     'customCss',
     'customJs'
   ]);
@@ -306,6 +309,24 @@ async function runInstall() {
   } else {
     if (typeof currentCfg.modules.quota !== 'boolean') currentCfg.modules.quota = true;
     if (typeof currentCfg.modules.quotaSidebar !== 'boolean') currentCfg.modules.quotaSidebar = true;
+  }
+  if (
+    !fs.existsSync(path.join(targetCore, 'runtime', '65-activity-view.js')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'activity-previews.mjs'))
+  ) {
+    currentCfg.modules.activityView = false;
+  } else if (typeof currentCfg.modules.activityView !== 'boolean') {
+    currentCfg.modules.activityView = false;
+  }
+  if (
+    !fs.existsSync(path.join(targetCore, 'runtime', '68-usage-analytics.js')) ||
+    !fs.existsSync(path.join(targetCore, 'styles', '42-usage-analytics.css')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'usage-analytics.mjs')) ||
+    !fs.existsSync(path.join(targetCore, 'daemon', 'protobuf.mjs'))
+  ) {
+    currentCfg.modules.usageAnalytics = false;
+  } else if (typeof currentCfg.modules.usageAnalytics !== 'boolean') {
+    currentCfg.modules.usageAnalytics = true;
   }
   if (
     !fs.existsSync(path.join(targetCore, 'runtime', '70-prompt-suggestions.js')) ||
@@ -487,6 +508,12 @@ async function runUninstall() {
 
   uninstallSystemService(targetDir);
   removeCdpLaunchers();
+  try {
+    fs.rmSync(path.join(os.homedir(), '.gemini', 'antigravity', 'cache', 'codex-theme'), {
+      recursive: true,
+      force: true
+    });
+  } catch {}
 
   if (fs.existsSync(userConfigPath) && fs.existsSync(realDaemon)) {
     try {
@@ -581,14 +608,14 @@ switch (subcommand) {
   }
   default:
     console.log(`antigravity-codex-theme CLI Usage:
-  node install.mjs install        [--channel auto|stable|insiders] [--preset codex-pure-white|codex-dark] [--only theme,i18n,metrics,fixes,suggest] [--without <list>] [--minimal] [--with-launcher] [--sync-user]
+  node install.mjs install        [--channel auto|stable|insiders] [--preset codex-pure-white|codex-dark] [--only theme,i18n,metrics,fixes,suggest,activity,analytics] [--without <list>] [--minimal] [--with-launcher] [--sync-user]
   node install.mjs update         [--check] [--ref <branch|tag>]
   node install.mjs relaunch       [--channel auto|stable|insiders] [--force]
   node install.mjs doctor         [--channel auto|stable|insiders]
   node install.mjs verify         [--safe-mode] [--channel auto|stable|insiders]
   node install.mjs rollback
   node install.mjs uninstall
-  node install.mjs sparse-paths   [--only theme,i18n,metrics,fixes,suggest] [--without <list>] [--json]
+  node install.mjs sparse-paths   [--only theme,i18n,metrics,fixes,suggest,activity,analytics] [--without <list>] [--json]
   node install.mjs build-manifest
   node install.mjs pack`);
     break;
