@@ -60,7 +60,6 @@
 
   function parseQuotaBucket(rawBucket) {
     if (!rawBucket || typeof rawBucket !== 'object') return null;
-    if (rawBucket.disabled === true) return null;
     const win = String(rawBucket.window || '').trim().toLowerCase();
     if (win !== '5h' && win !== 'weekly') return null;
     const rem = rawBucket.remaining;
@@ -69,12 +68,18 @@
     if (!Number.isFinite(frac)) return null;
     const clampedFrac = Math.max(0, Math.min(1, frac));
     const pct = Math.round(clampedFrac * 100);
-    return {
+    const bucket = {
       window: win,
       remainingFraction: clampedFrac,
       pct,
       resetMs: parseQuotaResetMs(rawBucket.resetTime)
     };
+    if (rawBucket.disabled === true) {
+      bucket.disabled = true;
+      const reason = String(rawBucket.description || '').trim();
+      if (reason) bucket.disabledReason = reason;
+    }
+    return bucket;
   }
 
   function parseQuotaSummary(rawResponse) {
@@ -92,8 +97,8 @@
       for (let j = 0; j < rawBuckets.length; j++) {
         const parsed = parseQuotaBucket(rawBuckets[j]);
         if (!parsed) continue;
-        if (parsed.window === '5h' && !fiveHour) fiveHour = parsed;
-        if (parsed.window === 'weekly' && !weekly) weekly = parsed;
+        if (parsed.window === '5h' && (!fiveHour || (fiveHour.disabled && !parsed.disabled))) fiveHour = parsed;
+        if (parsed.window === 'weekly' && (!weekly || (weekly.disabled && !parsed.disabled))) weekly = parsed;
       }
       if (!fiveHour && !weekly) continue;
       const displayName = String(g.displayName || '').trim();
@@ -257,6 +262,9 @@
       genericNonGeminiIdx >= 0
         ? genericNonGeminiIdx
         : groups.findIndex((g) => !/gemini/i.test(g.displayName || ''));
+    if (/\b(?:claude|gpt)\b/i.test(rawLabel)) {
+      return nonGeminiIdx >= 0 ? nonGeminiIdx : 0;
+    }
     if (/gemini|orchestrator/i.test(rawLabel)) {
       return geminiIdx >= 0 ? geminiIdx : 0;
     }
@@ -353,9 +361,21 @@
     let s = typeof cleanModelLabel === 'function' ? cleanModelLabel(modelLabel) : String(modelLabel || '').trim();
     if (!s) return '';
     s = s.replace(/\.\s+[\s\S]*$/, '').replace(/[。，,]\s*[\s\S]*$/, '').trim();
+    let isOrchestrator = false;
+    if (/^orchestrator\b/i.test(s)) {
+      const rest = s.replace(/^orchestrator\b/i, '').trim();
+      if (rest) {
+        isOrchestrator = true;
+        const parenOnly = rest.match(/^[（(]\s*([^）)]+?)\s*[）)]$/);
+        s = parenOnly ? parenOnly[1].trim() : rest;
+      }
+    }
     s = s.replace(/\s*[（(][^）)]*[）)]\s*$/g, '').trim();
     s = s.replace(/^(?:claude|gemini|gpt)\s+/i, '').trim();
     s = stripQuotaEffortSuffix(s) || s;
+    if (isOrchestrator && s) {
+      s = 'Orch·' + s;
+    }
     return s.length > 18 ? s.slice(0, 17) + '…' : s;
   }
 
@@ -391,7 +411,7 @@
       const buckets = [g.fiveHour, g.weekly];
       for (let j = 0; j < buckets.length; j++) {
         const b = buckets[j];
-        if (!b || typeof b !== 'object') continue;
+        if (!b || typeof b !== 'object' || b.disabled) continue;
         const frac = Number(b.remainingFraction);
         if (Number.isFinite(frac) && frac >= 0.9999) continue;
         if (Number.isFinite(b.resetMs) && b.resetMs > 0 && nowMs >= b.resetMs) {
@@ -408,6 +428,7 @@
       if (el) el.remove();
       const pop = document.getElementById('ag-quota-popover');
       if (pop) pop.remove();
+      document.getElementById('ag-quota-analytics-wrap')?.remove();
       const tts = document.querySelectorAll ? document.querySelectorAll('.ag-quota-tt') : [];
       for (let i = 0; i < tts.length; i++) {
         try {
@@ -425,7 +446,8 @@
     if (typeof document === 'undefined' || !document.body) return;
     const SIDEBAR_ON = MODULES.quotaSidebar !== false;
     const PANEL_ON = MODULES.quota !== false && MODULES.metrics !== false;
-    if (!SIDEBAR_ON && !PANEL_ON) {
+    const overviewOnly = !SIDEBAR_ON && !PANEL_ON;
+    if (overviewOnly && !MODULES.usageAnalytics) {
       cleanupQuotaDom();
       return;
     }
@@ -474,7 +496,13 @@
       let lastFetchAt = 0;
       let lastForceFetchAt = 0;
       let lastGroups = null;
+      let snapshotAt = 0;
       let lastModelLabel = '';
+      window.__ag_get_quota_snapshot = () => ({
+        groups: lastGroups || [],
+        fetchedAtMs: snapshotAt,
+        activeModel: lastModelLabel || readCurrentModelLabel()
+      });
       let fetchTimer = null;
       let tickTimer = null;
       let obsTimer = null;
@@ -548,7 +576,7 @@
 
       function findCloudCodeService() {
         if (cachedService && typeof cachedService.retrieveUserQuotaSummary === 'function') {
-          tapCloudCodeService(cachedService);
+          if (!overviewOnly) tapCloudCodeService(cachedService);
           return cachedService;
         }
         try {
@@ -568,7 +596,7 @@
               const svc = c && c.cloudCodeService;
               if (svc && typeof svc.retrieveUserQuotaSummary === 'function') {
                 cachedService = svc;
-                tapCloudCodeService(svc);
+                if (!overviewOnly) tapCloudCodeService(svc);
                 return svc;
               }
             }
@@ -588,15 +616,66 @@
       function onQuotaClick() {
         if (disposed) return;
         void fetchQuota(true, { manual: true });
+        if (MODULES.usageAnalytics && typeof window.__ag_open_usage_analytics === 'function') {
+          window.__ag_open_usage_analytics();
+        }
+      }
+
+      function isHorizontalFlexRow(el) {
+        if (!el) return false;
+        try {
+          if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+            const cs = window.getComputedStyle(el);
+            if (cs && cs.display) {
+              if (cs.display === 'flex' || cs.display === 'inline-flex') {
+                return cs.flexDirection !== 'column' && cs.flexDirection !== 'column-reverse';
+              }
+              return false;
+            }
+          }
+        } catch {}
+        const cls = typeof el.className === 'string' ? el.className : '';
+        if (!cls) return false;
+        const tokens = cls.trim().split(/\s+/);
+        return (
+          (tokens.includes('flex') || tokens.includes('inline-flex')) &&
+          !tokens.includes('flex-col') &&
+          !tokens.includes('flex-col-reverse')
+        );
+      }
+
+      function resolveQuotaMountTarget(settingsBtn) {
+        const directParent = settingsBtn && settingsBtn.parentElement;
+        if (!settingsBtn || !directParent) return null;
+        let anchor = settingsBtn;
+        let parent = directParent;
+        for (
+          let depth = 0;
+          depth < 3 &&
+          parent &&
+          parent.parentElement &&
+          parent.parentElement !== document.body &&
+          parent.parentElement !== document.documentElement &&
+          isHorizontalFlexRow(parent);
+          depth++
+        ) {
+          anchor = parent;
+          parent = parent.parentElement;
+        }
+        if (parent !== directParent && !isHorizontalFlexRow(parent)) {
+          return { parent, anchor };
+        }
+        return { parent: directParent, anchor: settingsBtn };
       }
 
       function ensureQuotaMount() {
         if (!SIDEBAR_ON) return null;
         const settingsBtn = document.querySelector('[data-testid="settings-button"]');
-        const parent = settingsBtn && settingsBtn.parentElement;
-        if (!settingsBtn || !parent) {
+        const target = resolveQuotaMountTarget(settingsBtn);
+        if (!target) {
           return null;
         }
+        const { parent, anchor } = target;
         let el = document.getElementById('ag-quota');
         if (!el) {
           el = document.createElement('div');
@@ -608,9 +687,9 @@
           el.__agQuotaClickBound = true;
           el.addEventListener('click', onQuotaClick);
         }
-        if (el.parentElement !== parent || el.nextElementSibling !== settingsBtn) {
+        if (el.parentElement !== parent || el.nextElementSibling !== anchor) {
           try {
-            parent.insertBefore(el, settingsBtn);
+            parent.insertBefore(el, anchor);
           } catch {
             return null;
           }
@@ -716,10 +795,26 @@
         return out;
       }
 
+      function bucketLevel(b) {
+        return b && b.disabled ? 'disabled' : classifyQuotaLevel(b && b.pct);
+      }
+
+      function bucketDisabledAttr(b, isZh) {
+        if (!b || !b.disabled) return '';
+        const tip = isZh
+          ? '周限额已耗尽，当前窗口暂不生效'
+          : b.disabledReason || 'Paused while weekly limit is reached';
+        return ' data-disabled="true" title="' + escHtml(tip) + '"';
+      }
+
       /* ---------------- current pool ---------------- */
       function buildActiveHeaderHtml(group, modelLabel, isZh) {
         const entries = windowEntries(group);
-        const minPct = entries.reduce((m, e) => Math.min(m, e.b.pct), 100);
+        const activeEntries = entries.filter((e) => !e.b.disabled);
+        const levelEntries = activeEntries.length > 0 ? activeEntries : entries;
+        const minPct = levelEntries.reduce((m, e) => Math.min(m, e.b.pct), 100);
+        const modelFull =
+          typeof cleanModelLabel === 'function' ? cleanModelLabel(modelLabel) : String(modelLabel || '').trim();
         const modelShort = formatQuotaModelShort(modelLabel);
         return (
           '<div class="ag-quota-hd" data-level="' +
@@ -732,7 +827,13 @@
           '<span class="ag-quota-badge">' +
           (isZh ? '当前' : 'Active') +
           '</span>' +
-          (modelShort ? '<span class="ag-quota-hd-model">' + escHtml(modelShort) + '</span>' : '') +
+          (modelShort
+            ? '<span class="ag-quota-hd-model"' +
+              (modelFull ? ' title="' + escHtml(modelFull) + '"' : '') +
+              '>' +
+              escHtml(modelShort) +
+              '</span>'
+            : '') +
           '</div>'
         );
       }
@@ -742,13 +843,16 @@
         if (style === 'rings' || style === 'gauge') {
           const tiles = entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               if (style === 'rings') {
                 return (
                   '<div class="ag-quota-tile" data-level="' +
                   lvl +
-                  '">' +
+                  '"' +
+                  disAttr +
+                  '>' +
                   buildRingSvgHtml(e.b.pct, lvl, 24) +
                   '<div class="ag-quota-tile-tv"><span class="ag-quota-tile-top">' +
                   wl(e.label) +
@@ -762,7 +866,9 @@
               return (
                 '<div class="ag-quota-tile ag-quota-gtile" data-level="' +
                 lvl +
-                '"><div class="ag-quota-gauge-dial">' +
+                '"' +
+                disAttr +
+                '><div class="ag-quota-gauge-dial">' +
                 buildGaugeSvgHtml(e.b.pct, lvl) +
                 '<b class="ag-quota-gauge-pct">' +
                 e.b.pct +
@@ -779,12 +885,15 @@
         if (style === 'compact') {
           return entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const shortT = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               return (
                 '<div class="ag-quota-crow" data-level="' +
                 lvl +
-                '">' +
+                '"' +
+                disAttr +
+                '>' +
                 wl(e.label) +
                 buildCompactTicksHtml(e.b.pct, lvl) +
                 '<b>' +
@@ -804,11 +913,14 @@
             : buildFiveSegBarHtml;
         return entries
           .map((e) => {
-            const lvl = classifyQuotaLevel(e.b.pct);
+            const lvl = bucketLevel(e.b);
+            const disAttr = bucketDisabledAttr(e.b, isZh);
             return (
               '<div class="ag-quota-row" data-level="' +
               lvl +
-              '"><div class="ag-quota-head">' +
+              '"' +
+              disAttr +
+              '><div class="ag-quota-head">' +
               wl(e.label) +
               '<b class="ag-quota-pct">' +
               e.b.pct +
@@ -831,12 +943,15 @@
         if (style === 'rings') {
           const items = entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               return (
                 '<div class="ag-quota-o-rcol" data-level="' +
                 lvl +
-                '"><span class="ag-quota-o-ring">' +
+                '"' +
+                disAttr +
+                '><span class="ag-quota-o-ring">' +
                 buildRingSvgHtml(e.b.pct, lvl, 18) +
                 '</span><div class="ag-quota-o-rtv"><span class="ag-quota-oi">' +
                 wl(e.label) +
@@ -860,12 +975,15 @@
         if (style === 'text') {
           const items = entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const tInline = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               return (
                 '<div class="ag-quota-o-tcol" data-level="' +
                 lvl +
-                '">' +
+                '"' +
+                disAttr +
+                '>' +
                 wl(e.label) +
                 '<b>' +
                 e.b.pct +
@@ -887,13 +1005,16 @@
         if (style === 'segments') {
           const items = entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const g = buildMiniSegHtml(e.b.pct, lvl);
               const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               return (
                 '<div class="ag-quota-o-col" data-level="' +
                 lvl +
-                '"><span class="ag-quota-oi">' +
+                '"' +
+                disAttr +
+                '><span class="ag-quota-oi">' +
                 wl(e.label) +
                 g +
                 '<b>' +
@@ -916,12 +1037,15 @@
         if (style === 'rows') {
           const rows = entries
             .map((e) => {
-              const lvl = classifyQuotaLevel(e.b.pct);
+              const lvl = bucketLevel(e.b);
+              const disAttr = bucketDisabledAttr(e.b, isZh);
               const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
               return (
                 '<div class="ag-quota-orow" data-level="' +
                 lvl +
-                '">' +
+                '"' +
+                disAttr +
+                '>' +
                 wl(e.label) +
                 buildContinuousBarHtml(e.b.pct, lvl, 'ag-quota-mb') +
                 '<b>' +
@@ -937,12 +1061,15 @@
         // default: labelled lines
         const items = entries
           .map((e) => {
-            const lvl = classifyQuotaLevel(e.b.pct);
+            const lvl = bucketLevel(e.b);
+            const disAttr = bucketDisabledAttr(e.b, isZh);
             const t = formatQuotaCountdownLabel(e.b, isZh, nowMs, true);
             return (
               '<div class="ag-quota-o-col" data-level="' +
               lvl +
-              '"><span class="ag-quota-oi">' +
+              '"' +
+              disAttr +
+              '><span class="ag-quota-oi">' +
               wl(e.label) +
               buildContinuousBarHtml(e.b.pct, lvl, 'ag-quota-mb') +
               '<b>' +
@@ -984,11 +1111,14 @@
         const active = groups[activeIdx];
         const items = windowEntries(active)
           .map((e) => {
-            const lvl = classifyQuotaLevel(e.b.pct);
+            const lvl = bucketLevel(e.b);
+            const disAttr = bucketDisabledAttr(e.b, isZh);
             return (
               '<span class="ag-quota-oi" data-level="' +
               lvl +
-              '">' +
+              '"' +
+              disAttr +
+              '>' +
               wl(e.label) +
               buildContinuousBarHtml(e.b.pct, lvl, 'ag-quota-mb') +
               '<b>' +
@@ -1050,6 +1180,20 @@
         } catch {}
       }
 
+      // When only Analytics is enabled, read quota on entry to Overview or explicit refresh.
+      if (overviewOnly) {
+        window.__ag_load_overview_quota = () => { void fetchQuota(true); };
+        const refreshOverview = () => { void fetchQuota(true, { manual: true }); };
+        document.addEventListener('ag-quota-refresh', refreshOverview);
+        window.__ag_cleanup_fns.push(() => {
+          disposed = true;
+          document.removeEventListener('ag-quota-refresh', refreshOverview);
+          delete window.__ag_load_overview_quota;
+          delete window.__ag_get_quota_snapshot;
+        });
+        return;
+      }
+
       window.__ag_quota_decorate_tt = decorateTelemetryTooltip;
 
       function refreshTelemetryFooter() {
@@ -1079,7 +1223,16 @@
         if (!el) return;
         el.setAttribute('data-style', currentStyle);
         el.setAttribute('data-ostyle', otherStyle);
-        el.setAttribute('title', isZh ? '点击立即刷新额度' : 'Click to refresh quota');
+        el.setAttribute(
+          'title',
+          MODULES.usageAnalytics
+            ? isZh
+              ? '点击打开用量与分析'
+              : 'Click to open Usage & Analytics'
+            : isZh
+            ? '点击立即刷新额度'
+            : 'Click to refresh quota'
+        );
         el.innerHTML = buildMainQuotaHtml(lastGroups, activeIdx, currentStyle, otherStyle, modelLabel, isZh, nowMs);
       }
 
@@ -1107,7 +1260,11 @@
         lastFetchAt = nowMs;
         if (groups.length > 0) {
           lastGroups = groups;
-          renderQuota();
+          snapshotAt = nowMs;
+          if (MODULES.usageAnalytics && typeof CustomEvent === 'function') {
+            document.dispatchEvent(new CustomEvent('ag-quota-updated'));
+          }
+          if (!overviewOnly) renderQuota();
           return true;
         }
         return false;
@@ -1187,11 +1344,11 @@
         let needsRemount = false;
         if (SIDEBAR_ON) {
           const settingsBtn = document.querySelector('[data-testid="settings-button"]');
+          const target = resolveQuotaMountTarget(settingsBtn);
           const el = document.getElementById('ag-quota');
           needsRemount = Boolean(
-            settingsBtn &&
-              settingsBtn.parentElement &&
-              (!el || el.parentElement !== settingsBtn.parentElement || el.nextElementSibling !== settingsBtn)
+            target &&
+              (!el || el.parentElement !== target.parent || el.nextElementSibling !== target.anchor)
           );
         }
         const curModel = readCurrentModelLabel();
@@ -1245,6 +1402,8 @@
         }, 120);
       };
 
+      const refreshSnapshot = () => { void fetchQuota(true, { manual: true }); };
+      if (MODULES.usageAnalytics) document.addEventListener('ag-quota-refresh', refreshSnapshot);
       document.addEventListener('visibilitychange', onWake);
       window.addEventListener('focus', onWake);
       document.addEventListener('click', onDocClick, true);
@@ -1284,11 +1443,12 @@
               observer.disconnect();
             } catch {}
           }
+          if (MODULES.usageAnalytics) document.removeEventListener('ag-quota-refresh', refreshSnapshot);
           document.removeEventListener('visibilitychange', onWake);
           window.removeEventListener('focus', onWake);
           document.removeEventListener('click', onDocClick, true);
           window.removeEventListener('popstate', onDocClick);
-          for (const k of ['__ag_set_quota_style', '__ag_set_quota_other_style', '__ag_quota_decorate_tt']) {
+          for (const k of ['__ag_get_quota_snapshot', '__ag_set_quota_style', '__ag_set_quota_other_style', '__ag_quota_decorate_tt']) {
             try {
               delete window[k];
             } catch {

@@ -6,14 +6,26 @@
  */
   const AG_SETTINGS_FALLBACK_FAMILIES = [
     {
-      key: 'gemini-3.8-flash',
-      name: 'Gemini 3.8 Flash',
+      key: 'gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen',
       recommended: true,
       defaultEffort: 'Low',
       efforts: [
-        { label: 'Low', id: 'gemini-3.8-flash-low' },
-        { label: 'Medium', id: 'gemini-3.8-flash-medium' },
-        { label: 'High', id: 'gemini-3.8-flash-high' }
+        { label: 'Low', id: 'gemini-4-hydrogen-low' },
+        { label: 'Medium', id: 'gemini-4-hydrogen-medium' },
+        { label: 'High', id: 'gemini-4-hydrogen-high' },
+        { label: 'Extra High', id: 'gemini-4-hydrogen-xhigh' }
+      ]
+    },
+    {
+      key: 'gemini-4-carbon',
+      name: 'Gemini 4 Carbon',
+      recommended: false,
+      defaultEffort: 'Medium',
+      efforts: [
+        { label: 'Low', id: 'gemini-4-carbon-low' },
+        { label: 'Medium', id: 'gemini-4-carbon-medium' },
+        { label: 'High', id: 'gemini-4-carbon-high' }
       ]
     },
     {
@@ -29,37 +41,14 @@
       ]
     },
     {
-      key: 'gemini-4-carbon',
-      name: 'Gemini 4 Carbon',
+      key: 'claude-sonnet-5-5',
+      name: 'Claude Sonnet 5.5',
       recommended: false,
       defaultEffort: 'Medium',
       efforts: [
-        { label: 'Low', id: 'gemini-4-carbon-low' },
-        { label: 'Medium', id: 'gemini-4-carbon-medium' },
-        { label: 'High', id: 'gemini-4-carbon-high' }
-      ]
-    },
-    {
-      key: 'gemini-4-argon',
-      name: 'Gemini 4 Argon',
-      recommended: false,
-      defaultEffort: 'Medium',
-      efforts: [
-        { label: 'Low', id: 'gemini-4-argon-low' },
-        { label: 'Medium', id: 'gemini-4-argon-medium' },
-        { label: 'High', id: 'gemini-4-argon-high' }
-      ]
-    },
-    {
-      key: 'gemini-4-hydrogen',
-      name: 'Gemini 4 Hydrogen',
-      recommended: false,
-      defaultEffort: 'Medium',
-      efforts: [
-        { label: 'Low', id: 'gemini-4-hydrogen-low' },
-        { label: 'Medium', id: 'gemini-4-hydrogen-medium' },
-        { label: 'High', id: 'gemini-4-hydrogen-high' },
-        { label: 'Extra High', id: 'gemini-4-hydrogen-xhigh' }
+        { label: 'Low', id: 'claude-sonnet-5-5-low' },
+        { label: 'Medium', id: 'claude-sonnet-5-5-medium' },
+        { label: 'High', id: 'claude-sonnet-5-5-high' }
       ]
     },
     {
@@ -72,24 +61,6 @@
         { label: 'Medium', id: 'claude-opus-5-5-medium' },
         { label: 'High', id: 'claude-opus-5-5-high' }
       ]
-    },
-    {
-      key: 'claude-sonnet-5-5',
-      name: 'Claude Sonnet 5.5',
-      recommended: false,
-      defaultEffort: 'Medium',
-      efforts: [
-        { label: 'Low', id: 'claude-sonnet-5-5-low' },
-        { label: 'Medium', id: 'claude-sonnet-5-5-medium' },
-        { label: 'High', id: 'claude-sonnet-5-5-high' }
-      ]
-    },
-    {
-      key: 'gpt-oss-120b',
-      name: 'GPT-OSS 120B (Medium)',
-      recommended: false,
-      singleId: 'gpt-oss-120b-medium',
-      efforts: []
     }
   ];
 
@@ -145,6 +116,8 @@
       let saveBadgeTimer = null;
       let applyTimeoutTimer = null;
       let hoverSwitchTimer = null;
+      let agyCopyTimer = null;
+      let agyCmdCopied = false;
       let lastSubAnchorBtn = null;
       let hoveredFamilyKey = '';
       let addingHost = false;
@@ -372,7 +345,7 @@
           quotaStyle: bootUserCfg.quotaStyle || boot.quotaStyle || 'segments',
           quotaOtherStyle: bootUserCfg.quotaOtherStyle || boot.quotaOtherStyle || 'lines',
           fonts: normalizeLocalFonts(bootUserCfg.fonts || boot.fonts),
-          promptSuggestionModel: bootUserCfg.promptSuggestionModel || 'gemini-3.8-flash-low',
+          promptSuggestionModel: bootUserCfg.promptSuggestionModel || 'gemini-4-hydrogen-low',
           sshHosts: Array.isArray(bootUserCfg.sshHosts) ? bootUserCfg.sshHosts.slice() : [],
           modules: Object.assign({}, MODULES, bootUserCfg.modules || {})
         },
@@ -409,19 +382,38 @@
             refreshedBadge: '已刷新',
             githubLabel: 'GitHub',
             feedbackLabel: '反馈',
-            subtitlePrefix: '管理主题配色、中文界面、会话统计与可选增强模块，修改实时同步至 ',
+            subtitlePrefix: '按需组合外观、额度分析、实时状态栏与效率增强，各模块互不绑定，修改实时同步至 ',
             subtitleSuffix: '。',
-            secCore: '核心模块',
+            secAppearance: '外观与语言',
+            secAppearanceHint: '可单独开启',
+            secQuotaAnalytics: '额度与用量分析',
+            secQuotaAnalyticsHint: '独立运行，无需开启状态栏',
+            secLiveTelemetry: '实时状态栏与统计',
+            secLiveTelemetryHintOn: '对话底部状态栏与扩展',
+            secLiveTelemetryHintOff: '开启后可配置密度、面板额度与 SSH',
+            secWorkflow: '效率增强',
+            secWorkflowHint: '默认关闭，按需开启',
             modTheme: 'Codex 昼夜主题',
             modThemeDesc: '浅色纯白与中性炭灰深色配色，随 IDE 外观自动切换',
             modI18n: '中文界面汉化',
             modI18nDesc: '内置 2,000+ 界面与原生右键菜单词条，原地更新不影响交互，关闭即恢复英文',
+            modFonts: '自定义字体',
+            modFontsDesc: '独立于主题，按全局或分区指定 UI、对话正文与代码等宽字体',
+            fontsDefaultSummary: '默认字体',
+            fontsExpandBtn: '配置',
+            fontsCollapseBtn: '收起',
             modMetrics: '实时会话状态与用量统计',
             modMetricsDesc: '底部四态状态指示、一/二级明细面板与每轮对话尾部统计',
             modQuota: '模型额度（状态栏面板）',
             modQuotaDesc: '在会话统计面板底部显示当前模型池的 5h / 7d 剩余额度',
             quotaSidebarLbl: '模型额度（侧边栏）',
-            quotaSidebarDesc: '在「系统设置」上方常驻显示当前与其他模型池额度；侧栏折叠时自动隐藏',
+            quotaSidebarDescWithAnalytics: '在「系统设置」上方常驻显示额度，单击直接打开用量与分析；侧栏折叠时自动隐藏',
+            quotaSidebarDescSolo: '在「系统设置」上方常驻显示当前与其他模型池额度，单击刷新；侧栏折叠时自动隐藏',
+            modAnalytics: '用量与分析',
+            modAnalyticsDesc: '在设置页查看双池配额、趋势图、活跃热力图与逐次请求日志',
+            openAnalyticsBtn: '打开 ↗',
+            modActivityView: '侧栏活动视图（Activity View）',
+            modActivityViewDesc: '在顶部栏增加活动视图按钮与 ⌥⌘U / Ctrl+Alt+U 快捷键，支持优先/日期分组、两行最新回复预览与筛选',
             quotaStyleLbl: '当前模型池',
             quotaStyleHint: '正在使用的池子，显示具体数值与重置时间',
             quotaOtherLbl: '其他模型池',
@@ -438,22 +430,40 @@
             qStyleGauge: '仪表',
             qStyleDots: '点阵',
             qStyleCompact: '紧凑',
-            secOptional: '可选增强',
-            secOptionalHint: '默认关闭，按需开启',
             modSuggest: '输入框下一句预测',
             modSuggestDescPre: '回复结束后预测下一句指令，按 ',
             modSuggestDescMid: ' 或 ',
-            modSuggestDescPost: ' 补全（开启后后台常驻 ',
-            modSuggestDescEnd: ' 进程）',
+            modSuggestDescPost: ' 补全（复用当前账号额度，首次触发时按需启动 ',
+            modSuggestDescEnd: '，闲置 12 分钟自动休眠）',
             agyIdle: '未启动',
+            agyStandby: '按需待命',
             agyWarming: '预热中…',
             agyReady: 'agy 就绪',
             agyMissing: '未检测到 agy',
+            agyMissingDescPre: '此功能依赖 Antigravity CLI（',
+            agyMissingDescMid: '）。安装后请在终端运行一次 ',
+            agyMissingDescPost: ' 完成首次登录，或通过环境变量 ',
+            agyMissingDescEnd: ' 指定路径。',
+            agyCopyCmd: '复制命令',
+            agyCopied: '已复制',
+            agyRecheck: '重新检测',
+            agyRechecking: '检测中…',
+            agyInstallDocs: '安装文档',
+            agyModelInvalid: '模型不可用',
+            agyAuthNeeded: '需要登录',
+            agyWorkerErr: '启动失败',
+            agyModelInvalidPre: '当前模型 ',
+            agyModelInvalidPost: ' 已不可用，请点击「刷新模型」后重新选择可用模型。',
+            agyAuthNeededDesc: 'agy 尚未登录或凭证已失效，请在终端运行 agy 完成登录后点击重试。',
+            agyWorkerErrDesc: 'agy 后台进程启动失败，请检查模型或网络后重试。',
+            agyRefreshModelsBtn: '刷新模型',
+            agyRetryBtn: '重试',
             suggestModelLbl: '预测模型',
             suggestModelDescPre: '由 ',
-            suggestModelDescPost: ' 自动按模型与档位分组，推荐 Gemini 3.8 Flash Low',
+            suggestModelDescPost: ' 自动分组，推荐 Gemini 4 Hydrogen Low',
             refreshModelsTitle: '重新拉取 agy models',
             menuModelsHdr: '模型',
+            menuEffortHdr: '思考强度',
             recommendedBadge: '推荐',
             modSsh: 'SSH Remote 远端只读统计',
             modSshDesc: '通过远端只读 Python 提取脱敏数值元数据，不在本地拷贝 .db 文件',
@@ -461,16 +471,14 @@
             addHostBtn: '+ 添加主机',
             addHostPlaceholder: '如 node032',
             addHostOk: '添加',
-            secTelemetry: '状态栏偏好',
             layoutLbl: '底部状态栏密度',
-            layoutDesc: '紧凑模式展示速度、上下文与缓存；详细模式补充 TTFT 与本步输出，均按宽度动态嵌入工具栏或换至底部行',
+            layoutDesc: '紧凑模式展示速度、上下文与缓存；详细模式补充 TTFT 与本步输出',
             layoutCompact: '紧凑',
             layoutDetailed: '详细',
             cacheLbl: '缓存命中率口径',
             cacheDesc: '选择状态栏展示整个会话的累计命中率，或最近单步命中率',
             cacheSession: '会话累计',
             cacheStep: '单步',
-            secFonts: '字体设置',
             fontsResetBtn: '恢复默认',
             fontsModeLbl: '自定义字体范围',
             fontsModeDesc: '按全局或分别指定 UI 界面、对话信息与代码字体',
@@ -484,9 +492,11 @@
             fontChatDesc: 'AI 回复正文、用户气泡与输入框',
             fontCodeLbl: '代码与等宽字体',
             fontCodeDesc: '代码块、行内代码、代码审查、编辑器与等宽数值',
-            fontCodexDefault: '跟随 Codex 主题',
+            fontCodexDefault: uiState.config.modules.theme !== false ? '跟随 Codex 主题' : '跟随 IDE 默认',
             secUpdate: '版本与更新',
             updTitle: '插件版本',
+            updAutoInstall: '自动安装新版',
+            updAutoInstallDesc: '从本仓库的 GitHub Releases 检查新版。开启后自动安装通过校验的正式版。',
             updDescIdle: '从 GitHub 仓库检查新版本并直接更新，保留 user/ 个人配置',
             updDescChecking: '正在连接 GitHub 检查最新版本与文件清单…',
             updDescUpToDate: '当前已与远端最新版本保持一致',
@@ -518,19 +528,38 @@
           refreshedBadge: 'Refreshed',
           githubLabel: 'GitHub',
           feedbackLabel: 'Feedback',
-          subtitlePrefix: 'Manage theme colors, localization, live telemetry, and opt-in modules. Changes sync directly to ',
+          subtitlePrefix: 'Mix and match appearance, quota analytics, live telemetry, and workflow tools independently. Syncs live to ',
           subtitleSuffix: '.',
-          secCore: 'Core Modules',
+          secAppearance: 'Appearance & Language',
+          secAppearanceHint: 'Enable individually',
+          secQuotaAnalytics: 'Quota & Usage Analytics',
+          secQuotaAnalyticsHint: 'Standalone · No status bar needed',
+          secLiveTelemetry: 'Live Status & Telemetry',
+          secLiveTelemetryHintOn: 'Chat footer status bar & extensions',
+          secLiveTelemetryHintOff: 'Enable to configure layout, panel quota & SSH',
+          secWorkflow: 'Workflow & Productivity',
+          secWorkflowHint: 'Off by default · Opt-in',
           modTheme: 'Codex Light & Dark Theme',
           modThemeDesc: 'Pure white light and charcoal dark palettes that follow IDE appearance automatically',
           modI18n: 'Chinese UI Localization',
           modI18nDesc: '2,000+ built-in UI & native context menu entries applied in place; disable to restore English immediately',
+          modFonts: 'Custom Typography',
+          modFontsDesc: 'Independent of theme; override UI, chat messages, and monospace code fonts globally or per area',
+          fontsDefaultSummary: 'Default',
+          fontsExpandBtn: 'Configure',
+          fontsCollapseBtn: 'Done',
           modMetrics: 'Live Session Status & Telemetry',
           modMetricsDesc: 'Bottom 4-state status indicator, expandable L1/L2 panels, and per-turn footer stats',
           modQuota: 'Model Quota (Panel)',
           modQuotaDesc: 'Shows 5h / 7d remaining quota of the active pool at the bottom of the session stats panel',
           quotaSidebarLbl: 'Model Quota (Sidebar)',
-          quotaSidebarDesc: 'Pins a quota block above Settings showing active and other pools; hidden when the sidebar collapses',
+          quotaSidebarDescWithAnalytics: 'Pins a quota block above Settings; click to open Usage & Analytics directly; hidden when collapsed',
+          quotaSidebarDescSolo: 'Pins a quota block above Settings showing active and other pools; click to refresh; hidden when collapsed',
+          modAnalytics: 'Usage & Analytics',
+          modAnalyticsDesc: 'Inspect dual-pool quotas, usage trends, heatmaps, and per-request trace logs in Settings',
+          openAnalyticsBtn: 'Open ↗',
+          modActivityView: 'Sidebar Activity View',
+          modActivityViewDesc: 'Adds the Activity view toggle button and ⌥⌘U / Ctrl+Alt+U shortcut with Priority & daily grouping, 2-line previews, and filters',
           quotaStyleLbl: 'Active Pool',
           quotaStyleHint: 'The pool in use, with exact values and reset time',
           quotaOtherLbl: 'Other Pools',
@@ -547,22 +576,40 @@
           qStyleGauge: 'Gauge',
           qStyleDots: 'Dots',
           qStyleCompact: 'Compact',
-          secOptional: 'Optional Enhancements',
-          secOptionalHint: 'Off by default, opt-in',
           modSuggest: 'Prompt Suggestions',
           modSuggestDescPre: 'Predicts the next prompt after each turn; press ',
           modSuggestDescMid: ' or ',
-          modSuggestDescPost: ' to accept (runs a background ',
-          modSuggestDescEnd: ' worker when enabled)',
+          modSuggestDescPost: ' to accept (uses your current account quota; starts ',
+          modSuggestDescEnd: ' on demand and sleeps after 12 min idle)',
           agyIdle: 'Stopped',
+          agyStandby: 'Standby',
           agyWarming: 'Warming up…',
           agyReady: 'agy Ready',
           agyMissing: 'agy not found',
+          agyMissingDescPre: 'Requires Antigravity CLI (',
+          agyMissingDescMid: '). After installing, run ',
+          agyMissingDescPost: ' once in your terminal to sign in, or set ',
+          agyMissingDescEnd: '.',
+          agyCopyCmd: 'Copy',
+          agyCopied: 'Copied',
+          agyRecheck: 'Re-detect',
+          agyRechecking: 'Checking…',
+          agyInstallDocs: 'Install docs',
+          agyModelInvalid: 'Model unavailable',
+          agyAuthNeeded: 'Sign in required',
+          agyWorkerErr: 'Worker error',
+          agyModelInvalidPre: 'Model ',
+          agyModelInvalidPost: ' is no longer available. Refresh models and choose another one.',
+          agyAuthNeededDesc: 'agy is not signed in. Run agy in your terminal to authenticate, then retry.',
+          agyWorkerErrDesc: 'agy worker failed to start. Check your model or network and retry.',
+          agyRefreshModelsBtn: 'Refresh models',
+          agyRetryBtn: 'Retry',
           suggestModelLbl: 'Suggestion Model',
-          suggestModelDescPre: 'Grouped automatically from ',
-          suggestModelDescPost: '; Gemini 3.8 Flash Low recommended',
+          suggestModelDescPre: 'From ',
+          suggestModelDescPost: '; Gemini 4 Hydrogen Low recommended',
           refreshModelsTitle: 'Refresh agy models',
           menuModelsHdr: 'Models',
+          menuEffortHdr: 'Thinking effort',
           recommendedBadge: 'Rec',
           modSsh: 'SSH Remote Read-Only Telemetry',
           modSshDesc: 'Extracts sanitized numeric metadata via remote read-only Python with zero local .db copy',
@@ -570,16 +617,14 @@
           addHostBtn: '+ Add host',
           addHostPlaceholder: 'e.g. node032',
           addHostOk: 'Add',
-          secTelemetry: 'Status Bar Preferences',
           layoutLbl: 'Status Bar Density',
-          layoutDesc: 'Compact shows speed, context & cache; Detailed adds TTFT and step output. Both wrap dynamically based on width',
+          layoutDesc: 'Compact shows speed, context & cache; Detailed adds TTFT and step output',
           layoutCompact: 'Compact',
           layoutDetailed: 'Detailed',
           cacheLbl: 'Cache Hit Rate Scope',
           cacheDesc: 'Display cumulative session cache hit rate or last-step hit rate',
           cacheSession: 'Session',
           cacheStep: 'Step',
-          secFonts: 'Typography',
           fontsResetBtn: 'Reset defaults',
           fontsModeLbl: 'Custom Font Scope',
           fontsModeDesc: 'Apply one font globally or customize UI, Chat, and Code separately',
@@ -593,9 +638,11 @@
           fontChatDesc: 'Assistant replies, user bubbles, and composer',
           fontCodeLbl: 'Code & Monospace Font',
           fontCodeDesc: 'Code blocks, inline code, code review, editors, and monospace metrics',
-          fontCodexDefault: 'Follow Codex Theme',
+          fontCodexDefault: uiState.config.modules.theme !== false ? 'Follow Codex Theme' : 'IDE Default',
           secUpdate: 'Updates',
           updTitle: 'Plugin Version',
+          updAutoInstall: 'Install updates automatically',
+          updAutoInstallDesc: 'Check GitHub Releases for new stable versions. Enable to install verified updates automatically.',
           updDescIdle: 'Check GitHub for updates and apply directly; user/ config is preserved',
           updDescChecking: 'Checking GitHub for the latest release and manifest…',
           updDescUpToDate: 'You are running the latest version',
@@ -771,7 +818,7 @@
         }, Math.max(0, Number(delayMs) || 0));
       }
 
-      async function checkPluginUpdate() {
+      async function checkPluginUpdate(force = true) {
         if (uiState.update.phase === 'checking' || uiState.update.phase === 'updating') return;
         uiState.update = Object.assign({}, uiState.update, {
           phase: 'checking',
@@ -785,7 +832,7 @@
         window.__ag_settings_update_cache = Object.assign({}, uiState.update);
         renderPane();
 
-        const res = await callDaemonBinding('__agCheckPluginUpdate', {}, 20000);
+        const res = await callDaemonBinding('__agCheckPluginUpdate', { force }, 20000);
         if (disposed) return;
         if (!res || !res.ok) {
           uiState.update = Object.assign({}, uiState.update, {
@@ -880,9 +927,25 @@
         if (patch.modules) {
           Object.assign(uiState.config.modules, patch.modules);
           if (patch.modules.promptSuggestions === false) {
-            uiState.agyStatus = Object.assign({}, uiState.agyStatus, { running: false, ready: false, warmed: false });
+            uiState.agyStatus = Object.assign({}, uiState.agyStatus, {
+              running: false,
+              starting: false,
+              standby: false,
+              ready: false,
+              warmed: false,
+              errorCode: '',
+              lastError: ''
+            });
           } else if (patch.modules.promptSuggestions === true && uiState.agyStatus.available) {
-            uiState.agyStatus = Object.assign({}, uiState.agyStatus, { running: true, warmed: false });
+            uiState.agyStatus = Object.assign({}, uiState.agyStatus, {
+              running: false,
+              starting: false,
+              standby: true,
+              ready: false,
+              warmed: false,
+              errorCode: '',
+              lastError: ''
+            });
           }
         }
         if (patch.telemetryLayout) uiState.config.telemetryLayout = patch.telemetryLayout;
@@ -908,7 +971,15 @@
         if (patch.promptSuggestionModel) {
           uiState.config.promptSuggestionModel = patch.promptSuggestionModel;
           if (uiState.config.modules.promptSuggestions && uiState.agyStatus.available) {
-            uiState.agyStatus = Object.assign({}, uiState.agyStatus, { warmed: false, running: true });
+            uiState.agyStatus = Object.assign({}, uiState.agyStatus, {
+              running: false,
+              starting: false,
+              standby: true,
+              ready: false,
+              warmed: false,
+              errorCode: '',
+              lastError: ''
+            });
           }
         }
         if (Array.isArray(patch.sshHosts)) {
@@ -932,12 +1003,27 @@
           clearInterval(statusPollTimer);
           statusPollTimer = null;
         }
+        const st = uiState.agyStatus || {};
+        const agyHaltedWithErr =
+          (st.errorCode === 'invalid_model' || st.errorCode === 'auth') &&
+          !st.running &&
+          !st.starting &&
+          !st.warmed;
+        const agyStandby =
+          !st.running &&
+          !st.starting &&
+          !st.ready &&
+          !st.warmed &&
+          !st.errorCode &&
+          !st.lastError;
         const needPoll =
           Boolean(window.__ag_settings_tab_open) &&
           Boolean(activeDlg && activeDlg.isConnected) &&
           Boolean(uiState.config.modules.promptSuggestions) &&
-          uiState.agyStatus.available !== false &&
-          !uiState.agyStatus.warmed;
+          st.available !== false &&
+          !agyHaltedWithErr &&
+          !agyStandby &&
+          !st.warmed;
         if (!needPoll) return;
         statusPollTimer = setInterval(() => {
           if (disposed || !window.__ag_settings_tab_open || !activeDlg || !activeDlg.isConnected) {
@@ -948,11 +1034,62 @@
         }, 1500);
       }
 
+      const AGY_DOCS_URL = 'https://antigravity.google/docs/getting-started';
+
+      function getAgyInstallCommand() {
+        const plat = String(boot.platform || (typeof navigator !== 'undefined' ? navigator.platform : '') || '');
+        return /^win/i.test(plat)
+          ? 'irm https://antigravity.google/cli/install.ps1 | iex'
+          : 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
+      }
+
+      async function copyTextToClipboard(text) {
+        if (!text) return false;
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch {}
+        try {
+          if (document.body && typeof document.execCommand === 'function') {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            ta.style.pointerEvents = 'none';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = Boolean(document.execCommand('copy'));
+            ta.remove();
+            return ok;
+          }
+        } catch {}
+        return false;
+      }
+
       function updateRefreshSpin() {
         const icon = document.getElementById('ag-s-refresh-icon');
         if (icon) icon.classList.toggle('ag-s-spin', Boolean(refreshingModels));
         const hdrIcon = document.getElementById('ag-s-manual-refresh-icon');
         if (hdrIcon) hdrIcon.classList.toggle('ag-s-spin', Boolean(refreshingAll));
+        const recheckBtn = document.getElementById('ag-s-recheck-agy');
+        if (recheckBtn) {
+          const s = copy();
+          recheckBtn.disabled = Boolean(refreshingModels);
+          recheckBtn.textContent = refreshingModels ? s.agyRechecking : s.agyRecheck;
+        }
+        const retryBtn = document.getElementById('ag-s-retry-agy');
+        if (retryBtn) {
+          const s = copy();
+          retryBtn.disabled = Boolean(refreshingModels);
+          retryBtn.textContent = refreshingModels
+            ? s.agyRechecking
+            : uiState.agyStatus.errorCode === 'invalid_model'
+              ? s.agyRefreshModelsBtn
+              : s.agyRetryBtn;
+        }
       }
 
       function hideModelMenus({ restoreFocus = false, fromPointer = false } = {}) {
@@ -1059,6 +1196,12 @@
           }
           return;
         }
+
+        const s = getStrings();
+        const subFg = sub.querySelector('[focusgroup], [role="menu"]');
+        if (subFg) subFg.setAttribute('aria-label', s.menuEffortHdr);
+        const subHdrSpan = sub.querySelector('.ag-s-menu-hdr > span');
+        if (subHdrSpan) subHdrSpan.textContent = s.menuEffortHdr;
 
         const listEl = sub.querySelector('.ag-s-menu-list');
         if (listEl) {
@@ -1209,10 +1352,13 @@
         const subFg = document.createElement('div');
         subFg.setAttribute('focusgroup', 'menu nomemory');
         if (!SUPPORTS_FOCUSGROUP) subFg.setAttribute('role', 'menu');
-        subFg.setAttribute('aria-label', 'Thinking effort');
+        const initEffortHdr = getStrings().menuEffortHdr;
+        subFg.setAttribute('aria-label', initEffortHdr);
         subFg.innerHTML =
           '<div class="ag-s-menu-hdr">' +
-          '<span>Thinking effort</span>' +
+          '<span>' +
+          escHtml(initEffortHdr) +
+          '</span>' +
           '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
           '<circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8h.01" stroke-linecap="round"/>' +
           '</svg>' +
@@ -1712,12 +1858,15 @@
 
         const cfg = uiState.config;
         const mods = cfg.modules || {};
+        const metricsOn = mods.metrics !== false;
         const quotaOn = mods.quota !== false;
+        const analyticsOn = mods.usageAnalytics !== false;
         const curQuotaStyle = ['segments', 'bar', 'rings', 'gauge', 'dots', 'compact'].includes(cfg.quotaStyle)
           ? cfg.quotaStyle
           : 'segments';
         const psOn = Boolean(mods.promptSuggestions);
         const sshOn = Boolean(mods.sshRemote);
+        const fontsOpen = Boolean(window.__ag_settings_fonts_open);
 
         const quotaStyleCardsHtml = [
           {
@@ -1893,20 +2042,47 @@
         const selInfo = findSelectedModelInfo(cfg.promptSuggestionModel);
         const savedActive = Boolean(window.__ag_settings_saved_until && Date.now() < window.__ag_settings_saved_until);
 
+        const agyMissing = uiState.agyStatus.available === false;
+        const agyErrCode = String(uiState.agyStatus.errorCode || '');
+        const agyLastErr = String(uiState.agyStatus.lastError || '');
+        const agyWarmingActive = Boolean(
+          uiState.agyStatus.starting ||
+            (uiState.agyStatus.running && !uiState.agyStatus.warmed) ||
+            (uiState.agyStatus.ready && !uiState.agyStatus.warmed)
+        );
+        const agyHasErr =
+          psOn &&
+          !agyMissing &&
+          !uiState.agyStatus.warmed &&
+          !uiState.agyStatus.running &&
+          !uiState.agyStatus.starting &&
+          Boolean(agyErrCode || agyLastErr);
         let workerStatus = 'idle';
         let workerLabel = s.agyIdle;
-        if (psOn) {
-          if (uiState.agyStatus.available === false) {
-            workerStatus = 'missing';
-            workerLabel = s.agyMissing;
-          } else if (uiState.agyStatus.warmed) {
+        if (agyMissing) {
+          workerStatus = 'missing';
+          workerLabel = s.agyMissing;
+        } else if (agyHasErr) {
+          workerStatus = 'error';
+          workerLabel =
+            agyErrCode === 'invalid_model'
+              ? s.agyModelInvalid
+              : agyErrCode === 'auth'
+                ? s.agyAuthNeeded
+                : s.agyWorkerErr;
+        } else if (psOn) {
+          if (uiState.agyStatus.warmed) {
             workerStatus = 'ready';
             workerLabel = s.agyReady;
-          } else {
+          } else if (agyWarmingActive) {
             workerStatus = 'warming';
             workerLabel = s.agyWarming;
+          } else {
+            workerStatus = 'standby';
+            workerLabel = s.agyStandby;
           }
         }
+        const agyInstallCmd = getAgyInstallCommand();
 
         const prevScroll = pane.scrollTop || window.__ag_settings_scroll_top || 0;
 
@@ -1964,7 +2140,7 @@
           '</span>' +
           '</div>' +
           '<div class="ag-s-hdr-links">' +
-          '<a id="ag-s-link-github" class="ag-s-hdr-link" href="https://github.com/nkjDSLcvanv/antigravity-codex-theme" target="_blank" rel="noopener noreferrer" data-ext-link="github">' +
+          '<a id="ag-s-link-github" class="ag-s-hdr-link" href="https://github.com/ugcfymm/antigravity-zh-cn" target="_blank" rel="noopener noreferrer" data-ext-link="github">' +
           '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>' +
           '<span>' +
           escHtml(s.githubLabel) +
@@ -1985,65 +2161,153 @@
           '</p>' +
           '</div>' +
           '<div class="ag-s-sections">' +
-          // Group 1: Core Modules
+          // Group 1: Appearance & Language (Theme, i18n, Collapsible Typography)
+          (() => {
+            const f = normalizeLocalFonts(cfg.fonts);
+            const isSplit = f.mode === 'split';
+            const activeFontValues = isSplit
+              ? [f.ui, f.chat, f.code].filter(Boolean)
+              : [f.global].filter(Boolean);
+            const hasCustomFont = activeFontValues.length > 0 || (fontsOpen && Boolean(f.global || f.ui || f.chat || f.code));
+            const fontSummary = activeFontValues.length > 0
+              ? activeFontValues.join(' · ')
+              : s.fontsDefaultSummary;
+            const mkFontRow = (slot, lbl, desc) => {
+              const cur = f[slot] || '';
+              const display = cur || s.fontCodexDefault;
+              return (
+                '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+                '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+                escHtml(lbl) +
+                '</div><div class="ag-s-sub-desc">' +
+                escHtml(desc) +
+                '</div></div>' +
+                '<button type="button" class="ag-s-pill-trigger ag-s-font-trigger" data-font-trigger="' +
+                slot +
+                '" aria-haspopup="menu" aria-expanded="false">' +
+                '<span class="ag-s-font-trigger-name">' +
+                escHtml(display) +
+                '</span>' +
+                '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0.6;flex-shrink:0"><path d="M4 6l4 4 4-4"/></svg>' +
+                '</button>' +
+                '</div></div>'
+              );
+            };
+            return (
+              '<div>' +
+              '<div class="ag-s-section-head">' +
+              '<span class="ag-s-section-title">' +
+              escHtml(s.secAppearance) +
+              '</span>' +
+              '<span class="ag-s-section-hint">' +
+              escHtml(s.secAppearanceHint) +
+              '</span>' +
+              '</div>' +
+              '<div class="ag-s-card">' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-theme">' +
+              escHtml(s.modTheme) +
+              '</label><div class="ag-s-row-desc">' +
+              escHtml(s.modThemeDesc) +
+              '</div></div>' +
+              '<input id="ag-s-sw-theme" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="theme" aria-label="' +
+              escHtml(s.modTheme) +
+              '" ' +
+              (mods.theme !== false ? 'checked' : '') +
+              ' />' +
+              '</div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-i18n">' +
+              escHtml(s.modI18n) +
+              '</label><div class="ag-s-row-desc">' +
+              escHtml(s.modI18nDesc) +
+              '</div></div>' +
+              '<input id="ag-s-sw-i18n" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="i18n" aria-label="' +
+              escHtml(s.modI18n) +
+              '" ' +
+              (mods.i18n !== false ? 'checked' : '') +
+              ' />' +
+              '</div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info">' +
+              '<div class="ag-s-row-label-wrap">' +
+              '<span class="ag-s-row-label" style="cursor:default">' +
+              escHtml(s.modFonts) +
+              '</span>' +
+              '<span class="ag-s-summary-pill" title="' +
+              escHtml(fontSummary) +
+              '">' +
+              escHtml(fontSummary) +
+              '</span>' +
+              '</div>' +
+              '<div class="ag-s-row-desc">' +
+              escHtml(s.modFontsDesc) +
+              '</div></div>' +
+              '<div class="ag-s-row-actions">' +
+              (hasCustomFont
+                ? '<button type="button" id="ag-s-fonts-reset" class="ag-s-link-btn">' +
+                  escHtml(s.fontsResetBtn) +
+                  '</button>'
+                : '') +
+              '<button type="button" id="ag-s-fonts-toggle" class="ag-s-inline-btn" aria-expanded="' +
+              (fontsOpen ? 'true' : 'false') +
+              '">' +
+              '<span>' +
+              escHtml(fontsOpen ? s.fontsCollapseBtn : s.fontsExpandBtn) +
+              '</span>' +
+              '<svg class="ag-s-chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>' +
+              '</button>' +
+              '</div></div>' +
+              '<div class="ag-s-sublist"' +
+              (fontsOpen ? '' : ' hidden') +
+              '><div class="ag-s-sublist-rail">' +
+              '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+              '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+              escHtml(s.fontsModeLbl) +
+              '</div><div class="ag-s-sub-desc">' +
+              escHtml(s.fontsModeDesc) +
+              '</div></div>' +
+              '<div class="ag-s-seg" role="group" aria-label="' +
+              escHtml(s.fontsModeLbl) +
+              '">' +
+              '<button type="button" class="ag-s-seg-btn" data-font-mode="global" aria-pressed="' +
+              (!isSplit ? 'true' : 'false') +
+              '">' +
+              escHtml(s.fontsModeGlobal) +
+              '</button>' +
+              '<button type="button" class="ag-s-seg-btn" data-font-mode="split" aria-pressed="' +
+              (isSplit ? 'true' : 'false') +
+              '">' +
+              escHtml(s.fontsModeSplit) +
+              '</button>' +
+              '</div></div></div>' +
+              (isSplit
+                ? mkFontRow('ui', s.fontUiLbl, s.fontUiDesc) +
+                  mkFontRow('chat', s.fontChatLbl, s.fontChatDesc) +
+                  mkFontRow('code', s.fontCodeLbl, s.fontCodeDesc)
+                : mkFontRow('global', s.fontGlobalLbl, s.fontGlobalDesc)) +
+              '</div></div>' +
+              '</div>' +
+              '</div>' +
+              '</div>'
+            );
+          })() +
+          // Group 2: Quota & Usage Analytics (Standalone — works without Live Status Bar)
           '<div>' +
-          '<div class="ag-s-section-head"><span class="ag-s-section-title">' +
-          escHtml(s.secCore) +
-          '</span></div>' +
+          '<div class="ag-s-section-head">' +
+          '<span class="ag-s-section-title">' +
+          escHtml(s.secQuotaAnalytics) +
+          '</span>' +
+          '<span class="ag-s-section-hint">' +
+          escHtml(s.secQuotaAnalyticsHint) +
+          '</span>' +
+          '</div>' +
           '<div class="ag-s-card">' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-theme">' +
-          escHtml(s.modTheme) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modThemeDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-theme" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="theme" aria-label="' +
-          escHtml(s.modTheme) +
-          '" ' +
-          (mods.theme !== false ? 'checked' : '') +
-          ' />' +
-          '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-i18n">' +
-          escHtml(s.modI18n) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modI18nDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-i18n" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="i18n" aria-label="' +
-          escHtml(s.modI18n) +
-          '" ' +
-          (mods.i18n !== false ? 'checked' : '') +
-          ' />' +
-          '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-metrics">' +
-          escHtml(s.modMetrics) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modMetricsDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-metrics" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="metrics" aria-label="' +
-          escHtml(s.modMetrics) +
-          '" ' +
-          (mods.metrics !== false ? 'checked' : '') +
-          ' />' +
-          '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-quota">' +
-          escHtml(s.modQuota) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modQuotaDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-quota" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="quota" aria-label="' +
-          escHtml(s.modQuota) +
-          '" ' +
-          (quotaOn ? 'checked' : '') +
-          ' />' +
-          '</div></div>' +
           '<div class="ag-s-row"><div class="ag-s-row-main">' +
           '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-quota-sidebar">' +
           escHtml(s.quotaSidebarLbl) +
           '</label><div class="ag-s-row-desc">' +
-          escHtml(s.quotaSidebarDesc) +
+          escHtml(analyticsOn ? s.quotaSidebarDescWithAnalytics : s.quotaSidebarDescSolo) +
           '</div></div>' +
           '<input id="ag-s-sw-quota-sidebar" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="quotaSidebar" aria-label="' +
           escHtml(s.quotaSidebarLbl) +
@@ -2082,20 +2346,161 @@
           '</div>' +
           '</div>' +
           '</div>' +
+          '<div class="ag-s-row"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-usage-analytics">' +
+          escHtml(s.modAnalytics) +
+          '</label><div class="ag-s-row-desc">' +
+          escHtml(s.modAnalyticsDesc) +
+          '</div></div>' +
+          '<div class="ag-s-row-actions">' +
+          (analyticsOn && typeof window.__ag_open_usage_analytics === 'function'
+            ? '<button type="button" id="ag-s-open-analytics" class="ag-s-inline-btn">' +
+              escHtml(s.openAnalyticsBtn) +
+              '</button>'
+            : '') +
+          '<input id="ag-s-sw-usage-analytics" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="usageAnalytics" aria-label="' +
+          escHtml(s.modAnalytics) +
+          '" ' +
+          (analyticsOn ? 'checked' : '') +
+          ' />' +
+          '</div>' +
+          '</div></div>' +
           '</div>' +
           '</div>' +
-          // Group 2: Optional Enhancements
+          // Group 3: Live Status & Telemetry (Master switch + auto-collapsed dependent sub-options)
           '<div>' +
           '<div class="ag-s-section-head">' +
           '<span class="ag-s-section-title">' +
-          escHtml(s.secOptional) +
+          escHtml(s.secLiveTelemetry) +
           '</span>' +
           '<span class="ag-s-section-hint">' +
-          escHtml(s.secOptionalHint) +
+          escHtml(metricsOn ? s.secLiveTelemetryHintOn : s.secLiveTelemetryHintOff) +
           '</span>' +
           '</div>' +
           '<div class="ag-s-card">' +
-          // Prompt Suggestions
+          '<div class="ag-s-row"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-metrics">' +
+          escHtml(s.modMetrics) +
+          '</label><div class="ag-s-row-desc">' +
+          escHtml(s.modMetricsDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-metrics" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="metrics" aria-label="' +
+          escHtml(s.modMetrics) +
+          '" ' +
+          (metricsOn ? 'checked' : '') +
+          ' />' +
+          '</div>' +
+          '<div class="ag-s-sublist"' +
+          (metricsOn ? '' : ' hidden') +
+          '><div class="ag-s-sublist-rail">' +
+          // Sub-item 1: Density
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+          escHtml(s.layoutLbl) +
+          '</div><div class="ag-s-sub-desc">' +
+          escHtml(s.layoutDesc) +
+          '</div></div>' +
+          '<div class="ag-s-seg" role="group" aria-label="' +
+          escHtml(s.layoutLbl) +
+          '">' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="compact" aria-pressed="' +
+          (cfg.telemetryLayout !== 'detailed' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.layoutCompact) +
+          '</button>' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="detailed" aria-pressed="' +
+          (cfg.telemetryLayout === 'detailed' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.layoutDetailed) +
+          '</button>' +
+          '</div>' +
+          '</div></div>' +
+          // Sub-item 2: Cache scope
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><div class="ag-s-sub-label">' +
+          escHtml(s.cacheLbl) +
+          '</div><div class="ag-s-sub-desc">' +
+          escHtml(s.cacheDesc) +
+          '</div></div>' +
+          '<div class="ag-s-seg" role="group" aria-label="' +
+          escHtml(s.cacheLbl) +
+          '">' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="session" aria-pressed="' +
+          (cfg.telemetryCacheMode !== 'step' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.cacheSession) +
+          '</button>' +
+          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="step" aria-pressed="' +
+          (cfg.telemetryCacheMode === 'step' ? 'true' : 'false') +
+          '">' +
+          escHtml(s.cacheStep) +
+          '</button>' +
+          '</div>' +
+          '</div></div>' +
+          // Sub-item 3: Model Quota (Panel)
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-sub-label" for="ag-s-sw-quota" style="cursor:pointer">' +
+          escHtml(s.modQuota) +
+          '</label><div class="ag-s-sub-desc">' +
+          escHtml(s.modQuotaDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-quota" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="quota" aria-label="' +
+          escHtml(s.modQuota) +
+          '" ' +
+          (quotaOn ? 'checked' : '') +
+          ' />' +
+          '</div></div>' +
+          // Sub-item 4: SSH Remote Telemetry
+          '<div class="ag-s-subitem"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-sub-label" for="ag-s-sw-ssh" style="cursor:pointer">' +
+          escHtml(s.modSsh) +
+          '</label><div class="ag-s-sub-desc">' +
+          escHtml(s.modSshDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-ssh" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="sshRemote" aria-label="' +
+          escHtml(s.modSsh) +
+          '" ' +
+          (sshOn ? 'checked' : '') +
+          ' />' +
+          '</div>' +
+          '<div class="ag-s-subrow"' +
+          (sshOn ? '' : ' hidden') +
+          '>' +
+          '<span class="ag-s-sub-label">' +
+          escHtml(s.sshHostsLbl) +
+          '</span>' +
+          '<div class="ag-s-chips">' +
+          chipsHtml +
+          '</div>' +
+          '</div>' +
+          '</div>' +
+          '</div></div>' +
+          '</div>' +
+          '</div>' +
+          '</div>' +
+          // Group 4: Workflow & Productivity (Opt-in standalone modules)
+          '<div>' +
+          '<div class="ag-s-section-head">' +
+          '<span class="ag-s-section-title">' +
+          escHtml(s.secWorkflow) +
+          '</span>' +
+          '<span class="ag-s-section-hint">' +
+          escHtml(s.secWorkflowHint) +
+          '</span>' +
+          '</div>' +
+          '<div class="ag-s-card">' +
+          '<div class="ag-s-row"><div class="ag-s-row-main">' +
+          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-activity-view">' +
+          escHtml(s.modActivityView) +
+          '</label><div class="ag-s-row-desc">' +
+          escHtml(s.modActivityViewDesc) +
+          '</div></div>' +
+          '<input id="ag-s-sw-activity-view" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="activityView" aria-label="' +
+          escHtml(s.modActivityView) +
+          '" ' +
+          (Boolean(mods.activityView) ? 'checked' : '') +
+          ' />' +
+          '</div></div>' +
           '<div class="ag-s-row">' +
           '<div class="ag-s-row-main">' +
           '<div class="ag-s-row-info">' +
@@ -2128,10 +2533,73 @@
           (psOn ? 'checked' : '') +
           ' />' +
           '</div>' +
-          '<div class="ag-s-subrow"' +
+          (psOn && agyMissing
+            ? '<div id="ag-s-agy-missing-banner" class="ag-s-agy-notice" role="status">' +
+              '<div class="ag-s-agy-notice-text">' +
+              escHtml(s.agyMissingDescPre) +
+              '<span class="ag-s-mono">agy</span>' +
+              escHtml(s.agyMissingDescMid) +
+              '<span class="ag-s-mono">agy</span>' +
+              escHtml(s.agyMissingDescPost) +
+              '<span class="ag-s-mono">AGY_BIN</span>' +
+              escHtml(s.agyMissingDescEnd) +
+              '</div>' +
+              '<div class="ag-s-agy-cmd-row">' +
+              '<code class="ag-s-agy-cmd">' +
+              escHtml(agyInstallCmd) +
+              '</code>' +
+              '<button type="button" id="ag-s-copy-agy-cmd" class="ag-s-btn-secondary ag-s-btn-compact">' +
+              escHtml(agyCmdCopied ? s.agyCopied : s.agyCopyCmd) +
+              '</button>' +
+              '</div>' +
+              '<div class="ag-s-agy-actions">' +
+              '<a id="ag-s-link-agy-docs" class="ag-s-agy-link" href="' +
+              AGY_DOCS_URL +
+              '" target="_blank" rel="noopener noreferrer" data-ext-link="agyDocs">' +
+              escHtml(s.agyInstallDocs) +
+              ' ↗</a>' +
+              '<button type="button" id="ag-s-recheck-agy" class="ag-s-btn-secondary ag-s-btn-compact"' +
+              (refreshingModels ? ' disabled' : '') +
+              '>' +
+              escHtml(refreshingModels ? s.agyRechecking : s.agyRecheck) +
+              '</button>' +
+              '</div>' +
+              '</div>'
+            : agyHasErr
+              ? '<div id="ag-s-agy-error-banner" class="ag-s-agy-notice" role="status">' +
+                '<div class="ag-s-agy-notice-head">' +
+                '<div class="ag-s-agy-notice-text">' +
+                (agyErrCode === 'invalid_model'
+                  ? escHtml(s.agyModelInvalidPre) +
+                    '<span class="ag-s-mono">' +
+                    escHtml(cfg.promptSuggestionModel) +
+                    '</span>' +
+                    escHtml(s.agyModelInvalidPost)
+                  : agyErrCode === 'auth'
+                    ? escHtml(s.agyAuthNeededDesc)
+                    : escHtml(s.agyWorkerErrDesc)) +
+                '</div>' +
+                '<button type="button" id="ag-s-retry-agy" class="ag-s-btn-secondary ag-s-btn-compact"' +
+                (refreshingModels ? ' disabled' : '') +
+                '>' +
+                escHtml(
+                  refreshingModels
+                    ? s.agyRechecking
+                    : agyErrCode === 'invalid_model'
+                      ? s.agyRefreshModelsBtn
+                      : s.agyRetryBtn
+                ) +
+                '</button>' +
+                '</div>' +
+                (agyLastErr
+                  ? '<code class="ag-s-agy-err-detail">' + escHtml(agyLastErr) + '</code>'
+                  : '') +
+                '</div>'
+              : '') +
+          '<div class="ag-s-subrow ag-s-subrow-model"' +
           (psOn ? '' : ' hidden') +
           '>' +
-          '<div>' +
+          '<div class="ag-s-row-info">' +
           '<div class="ag-s-sub-label">' +
           escHtml(s.suggestModelLbl) +
           '</div>' +
@@ -2161,153 +2629,8 @@
           '</div>' +
           '</div>' +
           '</div>' +
-          // SSH Remote
-          '<div class="ag-s-row">' +
-          '<div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><label class="ag-s-row-label" for="ag-s-sw-ssh">' +
-          escHtml(s.modSsh) +
-          '</label><div class="ag-s-row-desc">' +
-          escHtml(s.modSshDesc) +
-          '</div></div>' +
-          '<input id="ag-s-sw-ssh" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="sshRemote" aria-label="' +
-          escHtml(s.modSsh) +
-          '" ' +
-          (sshOn ? 'checked' : '') +
-          ' />' +
-          '</div>' +
-          '<div class="ag-s-subrow"' +
-          (sshOn ? '' : ' hidden') +
-          '>' +
-          '<span class="ag-s-sub-label">' +
-          escHtml(s.sshHostsLbl) +
-          '</span>' +
-          '<div class="ag-s-chips">' +
-          chipsHtml +
           '</div>' +
           '</div>' +
-          '</div>' +
-          '</div>' +
-          '</div>' +
-          // Group 3: Telemetry Preferences
-          '<div>' +
-          '<div class="ag-s-section-head"><span class="ag-s-section-title">' +
-          escHtml(s.secTelemetry) +
-          '</span></div>' +
-          '<div class="ag-s-card">' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-          escHtml(s.layoutLbl) +
-          '</div><div class="ag-s-row-desc">' +
-          escHtml(s.layoutDesc) +
-          '</div></div>' +
-          '<div class="ag-s-seg" role="group" aria-label="' +
-          escHtml(s.layoutLbl) +
-          '">' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="compact" aria-pressed="' +
-          (cfg.telemetryLayout !== 'detailed' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.layoutCompact) +
-          '</button>' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryLayout" data-val="detailed" aria-pressed="' +
-          (cfg.telemetryLayout === 'detailed' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.layoutDetailed) +
-          '</button>' +
-          '</div>' +
-          '</div></div>' +
-          '<div class="ag-s-row"><div class="ag-s-row-main">' +
-          '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-          escHtml(s.cacheLbl) +
-          '</div><div class="ag-s-row-desc">' +
-          escHtml(s.cacheDesc) +
-          '</div></div>' +
-          '<div class="ag-s-seg" role="group" aria-label="' +
-          escHtml(s.cacheLbl) +
-          '">' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="session" aria-pressed="' +
-          (cfg.telemetryCacheMode !== 'step' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.cacheSession) +
-          '</button>' +
-          '<button type="button" class="ag-s-seg-btn" data-seg="telemetryCacheMode" data-val="step" aria-pressed="' +
-          (cfg.telemetryCacheMode === 'step' ? 'true' : 'false') +
-          '">' +
-          escHtml(s.cacheStep) +
-          '</button>' +
-          '</div>' +
-          '</div></div>' +
-          '</div>' +
-          '</div>' +
-          // Group 4: Custom Fonts (Global or Split: UI / Chat / Code — clean native dropdown triggers)
-          (() => {
-            const f = normalizeLocalFonts(cfg.fonts);
-            const isSplit = f.mode === 'split';
-            const hasCustomFont = Boolean(f.global || f.ui || f.chat || f.code);
-            const mkFontRow = (slot, lbl, desc) => {
-              const cur = f[slot] || '';
-              const display = cur || s.fontCodexDefault;
-              return (
-                '<div class="ag-s-row"><div class="ag-s-row-main">' +
-                '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-                escHtml(lbl) +
-                '</div><div class="ag-s-row-desc">' +
-                escHtml(desc) +
-                '</div></div>' +
-                '<button type="button" class="ag-s-pill-trigger ag-s-font-trigger" data-font-trigger="' +
-                slot +
-                '" aria-haspopup="menu" aria-expanded="false">' +
-                '<span class="ag-s-font-trigger-name">' +
-                escHtml(display) +
-                '</span>' +
-                '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:0.6;flex-shrink:0"><path d="M4 6l4 4 4-4"/></svg>' +
-                '</button>' +
-                '</div></div>'
-              );
-            };
-
-            return (
-              '<div>' +
-              '<div class="ag-s-section-head">' +
-              '<span class="ag-s-section-title">' +
-              escHtml(s.secFonts) +
-              '</span>' +
-              (hasCustomFont
-                ? '<button type="button" id="ag-s-fonts-reset" class="ag-s-link-btn">' +
-                  escHtml(s.fontsResetBtn) +
-                  '</button>'
-                : '') +
-              '</div>' +
-              '<div class="ag-s-card">' +
-              '<div class="ag-s-row"><div class="ag-s-row-main">' +
-              '<div class="ag-s-row-info"><div class="ag-s-row-label">' +
-              escHtml(s.fontsModeLbl) +
-              '</div><div class="ag-s-row-desc">' +
-              escHtml(s.fontsModeDesc) +
-              '</div></div>' +
-              '<div class="ag-s-seg" role="group" aria-label="' +
-              escHtml(s.fontsModeLbl) +
-              '">' +
-              '<button type="button" class="ag-s-seg-btn" data-font-mode="global" aria-pressed="' +
-              (!isSplit ? 'true' : 'false') +
-              '">' +
-              escHtml(s.fontsModeGlobal) +
-              '</button>' +
-              '<button type="button" class="ag-s-seg-btn" data-font-mode="split" aria-pressed="' +
-              (isSplit ? 'true' : 'false') +
-              '">' +
-              escHtml(s.fontsModeSplit) +
-              '</button>' +
-              '</div>' +
-              '</div></div>' +
-              (isSplit
-                ? mkFontRow('ui', s.fontUiLbl, s.fontUiDesc) +
-                  mkFontRow('chat', s.fontChatLbl, s.fontChatDesc) +
-                  mkFontRow('code', s.fontCodeLbl, s.fontCodeDesc)
-                : mkFontRow('global', s.fontGlobalLbl, s.fontGlobalDesc)) +
-              '</div>' +
-              '</div>'
-            );
-          })() +
           // Group 5: Plugin Version & Updates
           (() => {
             const u = uiState.update || {};
@@ -2398,6 +2721,12 @@
                 : '') +
               '</div>' +
               '</div></div>' +
+              '<div class="ag-s-row"><div class="ag-s-row-main"><div class="ag-s-row-info">' +
+              '<label class="ag-s-row-label" for="ag-s-sw-auto-update">' + escHtml(s.updAutoInstall) + '</label>' +
+              '<div class="ag-s-row-desc">' + escHtml(s.updAutoInstallDesc) + '</div></div>' +
+              '<input id="ag-s-sw-auto-update" type="checkbox" switch role="switch" class="ag-s-switch" data-bind-mod="autoInstallUpdates"' +
+              (mods.autoInstallUpdates === true ? ' checked' : '') +
+              '></div></div>' +
               '</div>' +
               '</div>'
             );
@@ -2476,6 +2805,9 @@
         }
         if (open) {
           renderPane();
+          if (uiState.update.status === 'idle' || uiState.update.status === 'up_to_date' || uiState.update.status === 'ahead') {
+            void checkPluginUpdate(false);
+          }
           fetchSettingsState({
             includeModels: !window.__ag_settings_models_cache,
             refreshModels: false
@@ -2563,6 +2895,49 @@
             return;
           }
 
+          const recheckAgyBtn = ev.target && ev.target.closest ? ev.target.closest('#ag-s-recheck-agy') : null;
+          if (recheckAgyBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (!refreshingModels) {
+              fetchSettingsState({ includeModels: true, refreshModels: true });
+            }
+            return;
+          }
+
+          const retryAgyBtn = ev.target && ev.target.closest ? ev.target.closest('#ag-s-retry-agy') : null;
+          if (retryAgyBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (!refreshingModels) {
+              const needModelList = uiState.agyStatus.errorCode === 'invalid_model';
+              fetchSettingsState({ includeModels: needModelList, refreshModels: true });
+            }
+            return;
+          }
+
+          const copyAgyBtn = ev.target && ev.target.closest ? ev.target.closest('#ag-s-copy-agy-cmd') : null;
+          if (copyAgyBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const cmd = getAgyInstallCommand();
+            void copyTextToClipboard(cmd).then((ok) => {
+              if (disposed || !ok) return;
+              agyCmdCopied = true;
+              const liveBtn = document.getElementById('ag-s-copy-agy-cmd');
+              if (liveBtn) liveBtn.textContent = copy().agyCopied;
+              if (agyCopyTimer) clearTimeout(agyCopyTimer);
+              agyCopyTimer = setTimeout(() => {
+                agyCopyTimer = null;
+                agyCmdCopied = false;
+                if (disposed) return;
+                const btnAfter = document.getElementById('ag-s-copy-agy-cmd');
+                if (btnAfter) btnAfter.textContent = copy().agyCopyCmd;
+              }, 1600);
+            });
+            return;
+          }
+
           const seg = ev.target && ev.target.closest ? ev.target.closest('.ag-s-seg-btn[data-seg]') : null;
           if (seg) {
             if (seg.disabled) return;
@@ -2608,6 +2983,25 @@
             ev.stopPropagation();
             const slot = fTrig.getAttribute('data-font-trigger');
             if (slot) toggleFontMenu(slot, fTrig, ev.detail === 0);
+            return;
+          }
+
+          if (ev.target && ev.target.closest && ev.target.closest('#ag-s-fonts-toggle')) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.__ag_settings_fonts_open = !Boolean(window.__ag_settings_fonts_open);
+            if (!window.__ag_settings_fonts_open) hideFontMenu({ restoreFocus: false });
+            renderPane();
+            return;
+          }
+
+          if (ev.target && ev.target.closest && ev.target.closest('#ag-s-open-analytics')) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            setCodexTabOpen(false);
+            if (typeof window.__ag_open_usage_analytics === 'function') {
+              window.__ag_open_usage_analytics();
+            }
             return;
           }
 
@@ -2755,6 +3149,10 @@
           firstNavGroup.appendChild(navWrap);
           justMounted = true;
         }
+        const analyticsNav = document.getElementById('ag-analytics-nav-btn');
+        if (analyticsNav && analyticsNav.parentElement === firstNavGroup && navWrap.nextElementSibling !== analyticsNav) {
+          firstNavGroup.insertBefore(analyticsNav, navWrap.nextElementSibling || null);
+        }
 
         let pane = document.getElementById('ag-settings-pane');
         if (!pane) {
@@ -2883,6 +3281,7 @@
           if (saveBadgeTimer) clearTimeout(saveBadgeTimer);
           if (applyTimeoutTimer) clearTimeout(applyTimeoutTimer);
           if (hoverSwitchTimer) clearTimeout(hoverSwitchTimer);
+          if (agyCopyTimer) clearTimeout(agyCopyTimer);
           if (observer) observer.disconnect();
           document.removeEventListener('click', onDocClick, true);
           if (activeSidebar && boundSidebarClick) {
