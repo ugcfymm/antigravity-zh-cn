@@ -1,5 +1,5 @@
 /**
- * core/daemon/updater.mjs — GitHub Release / Main Manifest Update Checker & SHA-256 Verified Self-Updater
+ * core/daemon/updater.mjs — GitHub Release Update Checker & SHA-256 Verified Self-Updater
  * Zero external archive/git dependencies: downloads verified files over HTTPS,
  * verifies every core/ file against manifest.json SHA-256 checksums, creates a rollback
  * backup in backups/ and core.prev/, and preserves user/ completely untouched.
@@ -11,18 +11,17 @@ import { spawn } from 'node:child_process';
 import { ROOT_DIR } from './paths.mjs';
 
 export const UPDATE_REPO = Object.freeze({
-  owner: 'nkjDSLcvanv',
-  name: 'antigravity-codex-theme',
-  branch: 'main',
-  releaseApiUrl: 'https://api.github.com/repos/nkjDSLcvanv/antigravity-codex-theme/releases/latest',
-  repoUrl: 'https://github.com/nkjDSLcvanv/antigravity-codex-theme'
+  owner: 'ugcfymm',
+  name: 'antigravity-zh-cn',
+  releaseApiUrl: 'https://api.github.com/repos/ugcfymm/antigravity-zh-cn/releases/latest',
+  repoUrl: 'https://github.com/ugcfymm/antigravity-zh-cn'
 });
 
 const SAFE_REL_PATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,180}$/;
-const TOP_LEVEL_SYNC_FILES = ['package.json', 'install.mjs', 'SKILL.md', 'README.md', 'LICENSE'];
+const RELEASE_TAG = /^v(\d+\.\d+\.\d+)$/;
 
-export function buildRawGitHubUrl(relPath, ref = UPDATE_REPO.branch) {
-  const cleanRef = String(ref || UPDATE_REPO.branch).trim();
+export function buildRawGitHubUrl(relPath, ref) {
+  const cleanRef = String(ref || '').trim();
   const cleanPath = String(relPath || '').replace(/^\/+/, '');
   return `https://raw.githubusercontent.com/${UPDATE_REPO.owner}/${UPDATE_REPO.name}/${encodeURIComponent(cleanRef)}/${cleanPath}`;
 }
@@ -130,93 +129,49 @@ export async function checkForUpdates({
   fetchJson = defaultFetchJson
 } = {}) {
   const installed = readInstalledManifest(targetDir);
-  const currentVersion = installed.version;
-  const checkedAt = Date.now();
-
-  let remoteManifest = null;
-  let releaseMeta = null;
-
-  try {
-    remoteManifest = await fetchJson(buildRawGitHubUrl('core/manifest.json', UPDATE_REPO.branch), {
-      timeoutMs: 10000
-    });
-  } catch (err) {
-    return {
-      ok: false,
-      status: 'error',
-      currentVersion,
-      latestVersion: '',
-      updateAvailable: false,
-      canSyncMain: false,
-      changedCount: 0,
-      targetRef: UPDATE_REPO.branch,
-      releaseUrl: `${UPDATE_REPO.repoUrl}/releases`,
-      checkedAt,
-      error: err?.message || String(err || 'Network error')
-    };
-  }
-
-  try {
-    const rel = await fetchJson(UPDATE_REPO.releaseApiUrl, {
-      timeoutMs: 5000,
-      headers: { Accept: 'application/vnd.github+json' }
-    });
-    if (rel && typeof rel.tag_name === 'string') {
-      releaseMeta = {
-        tagName: rel.tag_name,
-        version: rel.tag_name.replace(/^v/i, ''),
-        htmlUrl: typeof rel.html_url === 'string' ? rel.html_url : `${UPDATE_REPO.repoUrl}/releases`,
-        publishedAt: typeof rel.published_at === 'string' ? rel.published_at : ''
-      };
-    }
-  } catch {
-    // Non-fatal: GitHub REST API may be rate-limited; raw manifest check still works cleanly
-  }
-
-  const remoteMainVersion =
-    remoteManifest && typeof remoteManifest.version === 'string' ? remoteManifest.version : currentVersion;
-  const latestVersion =
-    releaseMeta && compareSemver(releaseMeta.version, remoteMainVersion) > 0
-      ? releaseMeta.version
-      : remoteMainVersion;
-
-  const cmp = compareSemver(latestVersion, currentVersion);
-  const diff = diffManifestFiles(installed.manifest, remoteManifest);
-
-  let status = 'up_to_date';
-  let updateAvailable = false;
-  let canSyncMain = false;
-  let targetRef = UPDATE_REPO.branch;
-
-  if (cmp > 0) {
-    status = 'update_available';
-    updateAvailable = true;
-    targetRef =
-      releaseMeta && compareSemver(releaseMeta.version, remoteMainVersion) >= 0 && releaseMeta.tagName
-        ? releaseMeta.tagName
-        : UPDATE_REPO.branch;
-  } else if (cmp < 0) {
-    status = 'ahead';
-  } else if (compareSemver(remoteMainVersion, currentVersion) >= 0 && diff.totalDiff > 0) {
-    status = 'main_diff';
-    canSyncMain = true;
-    targetRef = UPDATE_REPO.branch;
-  }
-
-  return {
-    ok: true,
-    status,
-    currentVersion,
-    latestVersion,
-    updateAvailable,
-    canSyncMain,
-    changedCount: diff.totalDiff,
-    targetRef,
-    releaseUrl: releaseMeta?.htmlUrl || `${UPDATE_REPO.repoUrl}/releases`,
-    publishedAt: releaseMeta?.publishedAt || '',
-    checkedAt,
+  const result = {
+    currentVersion: installed.version,
+    latestVersion: '',
+    updateAvailable: false,
+    canSyncMain: false,
+    changedCount: 0,
+    targetRef: '',
+    releaseUrl: `${UPDATE_REPO.repoUrl}/releases`,
+    checkedAt: Date.now(),
     error: ''
   };
+
+  try {
+    const release = await fetchJson(UPDATE_REPO.releaseApiUrl, {
+      timeoutMs: 8000,
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    const match = RELEASE_TAG.exec(release?.tag_name);
+    if (!match || release.draft || release.prerelease) throw new Error('No stable release version found');
+    const [, version] = match;
+    result.latestVersion = version;
+    result.targetRef = match[0];
+    result.releaseUrl = `${UPDATE_REPO.repoUrl}/releases/tag/${match[0]}`;
+
+    const comparison = compareSemver(version, installed.version);
+    if (comparison <= 0) {
+      return { ...result, ok: true, status: comparison === 0 ? 'up_to_date' : 'ahead' };
+    }
+
+    const manifest = await fetchJson(buildRawGitHubUrl('core/manifest.json', match[0]), { timeoutMs: 9000 });
+    if (manifest?.version !== version || !manifest.files || !Object.keys(manifest.files).length) {
+      throw new Error('Release tag and update manifest do not match');
+    }
+    return {
+      ...result,
+      ok: true,
+      status: 'update_available',
+      updateAvailable: true,
+      changedCount: diffManifestFiles(installed.manifest, manifest).totalDiff
+    };
+  } catch (error) {
+    return { ...result, ok: false, status: 'error', error: error.message };
+  }
 }
 
 function copyDirRecursive(src, dest) {
@@ -257,29 +212,37 @@ async function runPool(items, concurrency, workerFn) {
       await workerFn(cur);
     }
   });
-  await Promise.all(runners);
+  const results = await Promise.allSettled(runners);
+  const failure = results.find(result => result.status === 'rejected');
+  if (failure) throw failure.reason;
 }
 
 export async function applyPluginUpdate({
   targetDir = ROOT_DIR,
-  ref = UPDATE_REPO.branch,
+  ref,
   fetchJson = defaultFetchJson,
   fetchBuffer = defaultFetchBuffer,
   scheduleRestart = true
 } = {}) {
-  const cleanRef = /^[a-zA-Z0-9._/-]{1,64}$/.test(String(ref || '')) ? String(ref) : UPDATE_REPO.branch;
+  const version = RELEASE_TAG.exec(ref)?.[1];
   const installed = readInstalledManifest(targetDir);
   const targetCore = path.join(targetDir, 'core');
   const backupsDir = path.join(targetDir, 'backups');
   const targetPrev = path.join(targetDir, 'core.prev');
-  const stageDir = path.join(targetDir, `.update-stage-${Date.now()}`);
+  const stageDir = fs.mkdtempSync(path.join(targetDir, '.update-stage-'));
 
   try {
-    const remoteManifest = await fetchJson(buildRawGitHubUrl('core/manifest.json', cleanRef), { timeoutMs: 12000 });
-    if (!remoteManifest || typeof remoteManifest !== 'object' || !remoteManifest.files || typeof remoteManifest.files !== 'object') {
+    if (!version || compareSemver(version, installed.version) <= 0) throw new Error('Expected a newer stable release tag');
+    const remoteManifest = await fetchJson(buildRawGitHubUrl('core/manifest.json', ref), { timeoutMs: 12000 });
+    if (remoteManifest?.version !== version || !remoteManifest.files || typeof remoteManifest.files !== 'object') {
       throw new Error('Invalid remote core/manifest.json');
     }
 
+    for (const file of Object.keys(installed.manifest?.files || {}).filter(file =>
+      ['daemon.mjs', 'shared.mjs', 'daemon/paths.mjs', 'daemon/updater.mjs', 'daemon/cdp-bridge.mjs', 'runtime/60-i18n-engine.js', 'i18n.json'].includes(file)
+    )) {
+      if (!Object.hasOwn(remoteManifest.files, file)) throw new Error(`Missing required update file: ${file}`);
+    }
     const entries = Object.entries(remoteManifest.files);
     if (entries.length === 0) {
       throw new Error('Remote manifest contains no files');
@@ -319,12 +282,12 @@ export async function applyPluginUpdate({
 
     const verifiedManifestFiles = {};
     await runPool(selectedEntries, 6, async ([rel, meta]) => {
-      if (!meta || typeof meta.sha256 !== 'string') {
+      if (!meta || !/^[0-9a-f]{64}$/.test(meta.sha256) || !Number.isSafeInteger(meta.bytes) || meta.bytes < 0) {
         throw new Error(`Missing sha256 metadata for core/${rel}`);
       }
-      const rawBuf = await fetchBuffer(buildRawGitHubUrl(`core/${rel}`, cleanRef), { timeoutMs: 15000 });
+      const rawBuf = await fetchBuffer(buildRawGitHubUrl(`core/${rel}`, ref), { timeoutMs: 15000 });
       const check = verifyBufferSha256(rawBuf, meta.sha256);
-      if (!check.ok) {
+      if (!check.ok || check.buf.length !== meta.bytes) {
         throw new Error(`SHA-256 mismatch for core/${rel}`);
       }
       const dstPath = path.join(stageCore, rel);
@@ -336,58 +299,36 @@ export async function applyPluginUpdate({
     const finalManifest = Object.assign({}, remoteManifest, { files: verifiedManifestFiles });
     fs.writeFileSync(path.join(stageCore, 'manifest.json'), JSON.stringify(finalManifest, null, 2) + '\n', 'utf8');
 
-    // Download top-level scripts/docs (best-effort for docs, verified JSON for package.json)
-    const stageTop = path.join(stageDir, 'top');
-    fs.mkdirSync(stageTop, { recursive: true });
-    for (const topFile of TOP_LEVEL_SYNC_FILES) {
-      try {
-        const buf = await fetchBuffer(buildRawGitHubUrl(topFile, cleanRef), { timeoutMs: 10000 });
-        if (topFile === 'package.json') {
-          JSON.parse(buf.toString('utf8'));
-        }
-        fs.writeFileSync(path.join(stageTop, topFile), buf);
-      } catch {
-        // Non-fatal for auxiliary doc files
-      }
-    }
-
-    // Create rollback backup before modifying core/
     let backupDir = null;
     if (fs.existsSync(targetCore)) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = path.basename(stageDir);
       backupDir = path.join(backupsDir, stamp);
-      fs.mkdirSync(backupsDir, { recursive: true });
       copyDirRecursive(targetCore, backupDir);
       fs.rmSync(targetPrev, { recursive: true, force: true });
       copyDirRecursive(targetCore, targetPrev);
     }
 
-    // Replace core/ atomically from verified staging copy (never touches user/)
-    fs.rmSync(targetCore, { recursive: true, force: true });
-    copyDirRecursive(stageCore, targetCore);
-
-    for (const topFile of TOP_LEVEL_SYNC_FILES) {
-      const stagedTopFile = path.join(stageTop, topFile);
-      if (fs.existsSync(stagedTopFile)) {
-        fs.copyFileSync(stagedTopFile, path.join(targetDir, topFile));
-      } else if (topFile === 'package.json') {
-        // Keep local package.json version aligned with remoteManifest.version even if package.json fetch failed
-        const localPkgPath = path.join(targetDir, 'package.json');
-        if (fs.existsSync(localPkgPath) && typeof remoteManifest.version === 'string' && remoteManifest.version) {
-          try {
-            const parsedPkg = JSON.parse(fs.readFileSync(localPkgPath, 'utf8'));
-            if (parsedPkg && typeof parsedPkg === 'object') {
-              parsedPkg.version = remoteManifest.version;
-              fs.writeFileSync(localPkgPath, JSON.stringify(parsedPkg, null, 2) + '\n', 'utf8');
-            }
-          } catch {}
-        }
-      }
+    const previousCore = path.join(stageDir, 'previous');
+    const hadCore = fs.existsSync(targetCore);
+    if (hadCore) fs.renameSync(targetCore, previousCore);
+    try {
+      fs.renameSync(stageCore, targetCore);
+    } catch (error) {
+      if (hadCore) fs.renameSync(previousCore, targetCore);
+      throw error;
     }
 
-    fs.rmSync(stageDir, { recursive: true, force: true });
-
-    const newVersion = String(remoteManifest.version || installed.version);
+    const localPkgPath = path.join(targetDir, 'package.json');
+    try {
+      const localPkg = JSON.parse(fs.readFileSync(localPkgPath, 'utf8'));
+      localPkg.version = version;
+      const stagePkg = path.join(stageDir, 'package.json');
+      fs.writeFileSync(stagePkg, JSON.stringify(localPkg, null, 2) + '\n');
+      fs.renameSync(stagePkg, localPkgPath);
+    } catch {
+      // The verified core manifest remains the installed version authority.
+    }
+    try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
 
     if (scheduleRestart) {
       const installScript = path.join(targetDir, 'install.mjs');
@@ -426,7 +367,7 @@ export async function applyPluginUpdate({
       ok: true,
       applied: true,
       previousVersion: installed.version,
-      version: newVersion,
+      version,
       filesUpdated: selectedEntries.length,
       backupDir,
       restarting: Boolean(scheduleRestart),
